@@ -13,8 +13,8 @@ evidence should be job-related, explainable, and available for human review.
 
 1. **Project foundation** — create the backend and frontend workspaces.
    *(Complete)*
-2. **Backend foundation** — add a versioned FastAPI health endpoint and a
-   Pytest check. *(Current phase)*
+2. **Backend foundation** — add versioned health and candidate endpoints with
+   Pydantic validation and Pytest coverage. *(Current phase)*
 3. **Web application foundation** — build a React and TypeScript interface.
 4. **Resume and job description analysis** — accept a resume PDF and job
    description, extract skills, and show semantic matches and gaps.
@@ -32,9 +32,11 @@ CandidateSense AI/
 ├── backend/
 │   ├── app/
 │   │   ├── __init__.py
-│   │   └── main.py
+│   │   ├── main.py
+│   │   └── schemas.py
 │   ├── tests/
-│   │   └── test_main.py
+│   │   ├── test_main.py
+│   │   └── test_candidates.py
 │   ├── .env.example
 │   └── requirements.txt
 ├── frontend/                 # Reserved for the later React phase
@@ -64,6 +66,11 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/health | ConvertTo-Json
 The response includes the health status, project name, and a short message.
 You can also open `http://127.0.0.1:8000/docs` to try the endpoint in Swagger UI.
 The original `/health` route remains available as a compatibility alias.
+
+The `POST /api/v1/candidates` endpoint validates candidate name, email, job
+role, and non-negative experience. Valid profiles receive a structured response;
+the endpoint does not save candidate data. Invalid request data receives
+FastAPI's standard HTTP 422 validation response.
 
 This backend does not yet load `.env` values or connect to AI services or a
 database.
