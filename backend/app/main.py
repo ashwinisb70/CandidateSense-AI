@@ -6,6 +6,15 @@ app = FastAPI(
 )
 
 
-@app.get("/health")
+@app.get("/health", include_in_schema=False)
 def health_check() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/v1/health")
+def api_v1_health_check() -> dict[str, str]:
+    return {
+        "status": "ok",
+        "project_name": "CandidateSense AI",
+        "message": "CandidateSense AI API is healthy.",
+    }
