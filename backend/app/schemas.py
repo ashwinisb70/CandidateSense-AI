@@ -13,6 +13,6 @@ class CandidateProfile(BaseModel):
 
 
 class CandidateProfileResponse(BaseModel):
-    status: Literal["validated"]
+    status: Literal["created"]
     message: str
-    candidate: CandidateProfile
+    inserted_candidate_id: str
