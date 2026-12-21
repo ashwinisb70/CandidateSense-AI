@@ -25,3 +25,10 @@ class ResumeUploadResponse(BaseModel):
     filename: str
     extracted_text: str
     character_count: int
+
+
+class ExtractSkillsResponse(BaseModel):
+    status: Literal["success"]
+    candidate_id: str
+    extracted_skills: list[str]
+    skills_count: int

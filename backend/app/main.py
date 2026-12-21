@@ -16,8 +16,10 @@ from app.database import (
 from app.schemas import (
     CandidateProfile,
     CandidateProfileResponse,
+    ExtractSkillsResponse,
     ResumeUploadResponse,
 )
+from app.skill_extraction import extract_technical_skills
 
 
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024
@@ -239,4 +241,77 @@ async def upload_candidate_resume(
         filename=filename,
         extracted_text=extracted_text,
         character_count=len(extracted_text),
+    )
+
+
+@app.post(
+    "/api/v1/candidates/{candidate_id}/skills/extract",
+    response_model=ExtractSkillsResponse,
+)
+def extract_candidate_skills(
+    candidate_id: str,
+) -> ExtractSkillsResponse:
+    try:
+        object_id = ObjectId(candidate_id)
+    except (InvalidId, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid candidate ID.",
+        )
+
+    candidates = get_candidates_collection()
+    if candidates is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable.",
+        )
+
+    try:
+        candidate = candidates.find_one({"_id": object_id})
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not retrieve candidate information.",
+        ) from exc
+
+    if candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found.",
+        )
+
+    resume_text = candidate.get("resume_text")
+    if not isinstance(resume_text, str) or not resume_text.strip():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Resume text has not been uploaded.",
+        )
+
+    extracted_skills = extract_technical_skills(resume_text)
+    skills_update = {
+        "extracted_skills": extracted_skills,
+        "skills_extracted_at": datetime.now(timezone.utc),
+    }
+    try:
+        update_result = candidates.update_one(
+            {"_id": object_id},
+            {"$set": skills_update},
+        )
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not save extracted skills.",
+        ) from exc
+
+    if getattr(update_result, "matched_count", 1) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found.",
+        )
+
+    return ExtractSkillsResponse(
+        status="success",
+        candidate_id=candidate_id,
+        extracted_skills=extracted_skills,
+        skills_count=len(extracted_skills),
     )

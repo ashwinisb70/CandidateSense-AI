@@ -17,14 +17,16 @@ evidence should be job-related, explainable, and available for human review.
    Pydantic validation, MongoDB persistence, and Pytest coverage. *(Complete)*
 3. **Resume upload and text extraction** — accept a resume PDF and extract
    text for an existing candidate. *(Complete)*
-4. **Web application foundation** — build a React and TypeScript interface.
-5. **Resume and job description analysis** — extract skills and show
+4. **Resume skill extraction** — identify catalog-listed technical skills from
+   stored resume text. *(Complete)*
+5. **Web application foundation** — build a React and TypeScript interface.
+6. **Resume and job description analysis** — extract additional skills and show
    semantic matches and gaps.
-6. **Interview support** — generate job-related questions and accept interview
+7. **Interview support** — generate job-related questions and accept interview
    audio for transcription.
-7. **Explainable assessment** — evaluate answers against a clear rubric and
+8. **Explainable assessment** — evaluate answers against a clear rubric and
    produce an evidence-based report for human review.
-8. **Persistence and delivery** — add Docker-based
+9. **Persistence and delivery** — add Docker-based
    development and deployment workflows.
 
 ## Proposed structure
@@ -36,11 +38,13 @@ CandidateSense AI/
 │   │   ├── __init__.py
 │   │   ├── database.py
 │   │   ├── main.py
-│   │   └── schemas.py
+│   │   ├── schemas.py
+│   │   └── skill_extraction.py
 │   ├── tests/
 │   │   ├── test_main.py
 │   │   ├── test_candidates.py
-│   │   └── test_resume.py
+│   │   ├── test_resume.py
+│   │   └── test_skills.py
 │   ├── .env.example
 │   └── requirements.txt
 ├── frontend/                 # Reserved for the later React phase
@@ -184,3 +188,112 @@ python -m pytest -v
 
 The automated resume tests use in-memory PDF files and mocked MongoDB
 operations; they do not require a live MongoDB Atlas connection.
+
+## Resume skill extraction
+
+The backend can extract catalog-listed technical skills from resume text that
+was already stored by the resume upload feature. This is dictionary/catalog-
+based matching: it does not use an LLM, external API, or spaCy.
+
+Matching is case-insensitive. The catalog maps aliases to canonical names,
+prevents duplicates, and returns results in a deterministic catalog order.
+For example:
+
+- `py` maps to `Python`.
+- `Fast API` maps to `FastAPI`.
+- `Mongo` maps to `MongoDB`.
+- `Postgres` maps to `PostgreSQL`.
+- `Machine-Learning` maps to `Machine Learning`.
+
+The catalog includes programming languages, frameworks, databases, AI/ML
+terms, and tools. Matching uses word boundaries where appropriate to reduce
+partial-word false positives.
+
+### Extract skills
+
+```text
+POST /api/v1/candidates/{candidate_id}/skills/extract
+```
+
+The endpoint:
+
+1. Converts the supplied candidate ID to a MongoDB `ObjectId`.
+2. Finds the existing candidate document.
+3. Reads its stored `resume_text`.
+4. Extracts unique canonical skills from the maintainable technical skill
+   catalog.
+5. Updates only the existing candidate document.
+6. Returns the extracted skills and count.
+
+A candidate must already exist and must have non-empty `resume_text`. Invalid
+candidate IDs receive `400`, missing candidates receive `404`, missing/empty
+resume text receives `422`, and database lookup/update failures receive `503`.
+
+### Example
+
+Given resume text:
+
+```text
+Developed applications using Python, FastAPI, MongoDB and SQL.
+```
+
+The extracted canonical skill names are:
+
+- Python
+- FastAPI
+- MongoDB
+- SQL
+
+The actual API response follows the catalog order. For this catalog, the
+current response order is `Python`, `SQL`, `FastAPI`, `MongoDB`:
+
+```json
+{
+  "status": "success",
+  "candidate_id": "68e...",
+  "extracted_skills": [
+    "Python",
+    "SQL",
+    "FastAPI",
+    "MongoDB"
+  ],
+  "skills_count": 4
+}
+```
+
+The response field is named `skills_count`, while `extracted_skills` contains
+the canonical names.
+
+### MongoDB storage
+
+The endpoint updates the existing candidate document with:
+
+- `extracted_skills`: a list of unique canonical skill names.
+- `skills_extracted_at`: the UTC extraction timestamp.
+
+The update uses `$set`, so existing candidate fields and resume fields are
+preserved. It does not create a duplicate candidate. Calling extraction again
+replaces the extracted skill list and timestamp.
+
+### Limitations
+
+- Only skills maintained in the catalog can be identified.
+- Aliases and canonical names must be maintained manually.
+- Dictionary matching is not semantic or AI-based extraction.
+- It may miss unknown skills or uncommon terminology.
+- OCR/scanned PDF limitations from Day 5 remain: resume text must contain
+  extractable text.
+
+### Skill extraction tests
+
+The test suite covers service matching, aliases, duplicate prevention,
+partial-word protection, deterministic catalog order, API success/error
+handling, MongoDB update fields, UTC timestamps, and preservation of existing
+candidate fields.
+
+Run all tests from the project root:
+
+```powershell
+cd "D:\CandidateSense AI"
+python -m pytest -v
+```
