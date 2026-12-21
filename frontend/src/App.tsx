@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import { DashboardPage } from './pages/DashboardPage'
+import { CandidatesPage } from './pages/CandidatesPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 
 function App() {
@@ -9,17 +10,7 @@ function App() {
       <Route element={<AppLayout />}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
-        <Route
-          path="/candidates"
-          element={
-            <PlaceholderPage
-              title="Candidates"
-              description="Manage candidate profiles and review their current assessment status."
-              emptyTitle="No candidates to display"
-              emptyDescription="Candidate records will appear here when backend integration is enabled."
-            />
-          }
-        />
+        <Route path="/candidates" element={<CandidatesPage />} />
         <Route
           path="/resume-analysis"
           element={
