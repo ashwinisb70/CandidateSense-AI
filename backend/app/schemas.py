@@ -16,3 +16,12 @@ class CandidateProfileResponse(BaseModel):
     status: Literal["created"]
     message: str
     inserted_candidate_id: str
+
+
+class ResumeUploadResponse(BaseModel):
+    status: Literal["success"]
+    message: str
+    candidate_id: str
+    filename: str
+    extracted_text: str
+    character_count: int

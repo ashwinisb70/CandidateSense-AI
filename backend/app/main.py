@@ -1,7 +1,11 @@
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi import HTTPException, status
+import pymupdf
+from bson import ObjectId
+from bson.errors import InvalidId
+from fastapi import FastAPI, File, HTTPException, UploadFile, status
 from pymongo.errors import PyMongoError
 
 from app.database import (
@@ -9,7 +13,32 @@ from app.database import (
     connect_database,
     get_candidates_collection,
 )
-from app.schemas import CandidateProfile, CandidateProfileResponse
+from app.schemas import (
+    CandidateProfile,
+    CandidateProfileResponse,
+    ResumeUploadResponse,
+)
+
+
+MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024
+
+
+class ResumeExtractionError(Exception):
+    pass
+
+
+def extract_pdf_text(pdf_bytes: bytes) -> str:
+    try:
+        document = pymupdf.open(stream=pdf_bytes, filetype="pdf")
+    except Exception as exc:
+        raise ResumeExtractionError("The uploaded PDF could not be parsed.") from exc
+
+    try:
+        return "\n".join(page.get_text() for page in document).strip()
+    except Exception as exc:
+        raise ResumeExtractionError("Text could not be extracted from the PDF.") from exc
+    finally:
+        document.close()
 
 
 @asynccontextmanager
@@ -94,3 +123,120 @@ def list_candidates() -> list[dict]:
     for record in records:
         record["_id"] = str(record["_id"])
     return records
+
+
+@app.post(
+    "/api/v1/candidates/{candidate_id}/resume",
+    response_model=ResumeUploadResponse,
+)
+async def upload_candidate_resume(
+    candidate_id: str,
+    resume: UploadFile = File(...),
+) -> ResumeUploadResponse:
+    filename = resume.filename or ""
+    if not Path(filename).suffix.lower() == ".pdf":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only PDF files are supported.",
+        )
+
+    try:
+        pdf_bytes = await resume.read(MAX_RESUME_SIZE_BYTES + 1)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded resume could not be read.",
+        ) from exc
+    finally:
+        await resume.close()
+
+    if not pdf_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded PDF file is empty.",
+        )
+    if len(pdf_bytes) > MAX_RESUME_SIZE_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Resume PDF exceeds the 5 MB size limit.",
+        )
+    if b"%PDF-" not in pdf_bytes[:1024]:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded file is not a valid PDF.",
+        )
+
+    try:
+        extracted_text = extract_pdf_text(pdf_bytes)
+    except ResumeExtractionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    if not extracted_text:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="The PDF contains no extractable text.",
+        )
+
+    try:
+        object_id = ObjectId(candidate_id)
+    except (InvalidId, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid candidate ID.",
+        )
+
+    candidates = get_candidates_collection()
+    if candidates is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable.",
+        )
+
+    try:
+        candidate = candidates.find_one({"_id": object_id})
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not retrieve candidate information.",
+        ) from exc
+
+    if candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found.",
+        )
+
+    resume_data = {
+        "resume_filename": filename,
+        "resume_text": extracted_text,
+        "resume_character_count": len(extracted_text),
+        "resume_uploaded_at": datetime.now(timezone.utc),
+    }
+    try:
+        update_result = candidates.update_one(
+            {"_id": object_id},
+            {"$set": resume_data},
+        )
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not save resume information.",
+        ) from exc
+
+    if getattr(update_result, "matched_count", 1) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found.",
+        )
+
+    return ResumeUploadResponse(
+        status="success",
+        message="Resume uploaded and processed successfully.",
+        candidate_id=candidate_id,
+        filename=filename,
+        extracted_text=extracted_text,
+        character_count=len(extracted_text),
+    )
