@@ -44,3 +44,17 @@ class JobDescriptionSkillsResponse(BaseModel):
     status: Literal["success"]
     extracted_skills: list[str]
     skills_count: int
+
+
+class SkillMatchResponse(BaseModel):
+    status: Literal["success"]
+    candidate_id: str
+    job_description_skills: list[str]
+    resume_skills: list[str]
+    matched_skills: list[str]
+    missing_skills: list[str]
+    additional_skills: list[str]
+    match_percentage: float
+    total_required_skills: int
+    matched_skills_count: int
+    missing_skills_count: int

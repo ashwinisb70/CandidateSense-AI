@@ -361,3 +361,87 @@ curl.exe -X POST "http://127.0.0.1:8000/api/v1/job-descriptions/extract-skills" 
 
 Only skills maintained in the shared catalog can be identified. This feature
 is dictionary/catalog matching, not semantic or AI-based extraction.
+
+## Resume vs job description skill matching
+
+The matching endpoint compares a candidate's already-extracted resume skills
+with technical skills recognized in a job description. It reuses the shared
+technical skill catalog and does not use an LLM or external API.
+
+The candidate's `extracted_skills` field must already exist because the
+endpoint reads resume skill state from the candidate document. It does not
+re-extract or update resume skills and does not store or persist the submitted
+job description.
+
+### Endpoint
+
+```text
+POST /api/v1/candidates/{candidate_id}/match-job-description
+```
+
+Example JSON request:
+
+```json
+{
+  "job_description": "We need a Python developer with FastAPI, MongoDB and Docker experience."
+}
+```
+
+### Response fields
+
+A successful response includes:
+
+- `status`: operation status.
+- `candidate_id`: the candidate ID used for the lookup.
+- `job_description_skills`: unique, canonical JD skills in catalog order.
+- `resume_skills`: unique, canonical stored resume skills in catalog order.
+- `matched_skills`: required JD skills also present in the resume.
+- `missing_skills`: required JD skills absent from the resume.
+- `additional_skills`: resume skills not requested by the JD.
+- `match_percentage`: matched required skills divided by required JD skills,
+  rounded to one decimal place.
+- `total_required_skills`: number of unique recognizable JD skills.
+- `matched_skills_count`: number of matched required skills.
+- `missing_skills_count`: number of missing required skills.
+
+The percentage is calculated as:
+
+```text
+match_percentage = (matched required skills / total required skills) * 100
+```
+
+The percentage is rounded to one decimal place. If recognizable JD skills are
+present, an empty resume skill list produces `0.0`. The API rejects a JD with
+no recognizable catalog skills instead of dividing by zero.
+
+For example, with required skills `Python`, `FastAPI`, `MongoDB`, and `Docker`
+and resume skills `Python`, `FastAPI`, `MongoDB`, and `JavaScript`, the report
+would contain 3 matched skills, 1 missing skill, 75.0%, and `JavaScript` as
+an additional resume skill.
+
+A response for that example has this shape:
+
+```json
+{
+  "status": "success",
+  "candidate_id": "68e...",
+  "job_description_skills": ["Python", "FastAPI", "MongoDB", "Docker"],
+  "resume_skills": ["Python", "JavaScript", "FastAPI", "MongoDB"],
+  "matched_skills": ["Python", "FastAPI", "MongoDB"],
+  "missing_skills": ["Docker"],
+  "additional_skills": ["JavaScript"],
+  "match_percentage": 75.0,
+  "total_required_skills": 4,
+  "matched_skills_count": 3,
+  "missing_skills_count": 1
+}
+```
+
+### Validation and error cases
+
+- `400`: candidate ID is invalid.
+- `404`: candidate does not exist.
+- `422`: resume skills have not been extracted, the job description is missing/
+  empty/whitespace-only or incorrect, or no recognizable technical skills are
+  found in the job description.
+- `503`: MongoDB candidate lookup is unavailable or fails.

@@ -20,8 +20,10 @@ from app.schemas import (
     JobDescriptionRequest,
     JobDescriptionSkillsResponse,
     ResumeUploadResponse,
+    SkillMatchResponse,
 )
 from app.skill_extraction import extract_technical_skills
+from app.skill_matching import match_skills
 
 
 MAX_RESUME_SIZE_BYTES = 5 * 1024 * 1024
@@ -333,4 +335,79 @@ def extract_job_description_skills(
         status="success",
         extracted_skills=extracted_skills,
         skills_count=len(extracted_skills),
+    )
+
+
+@app.post(
+    "/api/v1/candidates/{candidate_id}/match-job-description",
+    response_model=SkillMatchResponse,
+)
+def match_candidate_job_description(
+    candidate_id: str,
+    job_description_request: JobDescriptionRequest,
+) -> SkillMatchResponse:
+    try:
+        object_id = ObjectId(candidate_id)
+    except (InvalidId, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid candidate ID.",
+        )
+
+    candidates = get_candidates_collection()
+    if candidates is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable.",
+        )
+
+    try:
+        candidate = candidates.find_one({"_id": object_id})
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not retrieve candidate information.",
+        ) from exc
+
+    if candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found.",
+        )
+
+    if "extracted_skills" not in candidate:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Resume skills have not been extracted.",
+        )
+
+    resume_skills = candidate.get("extracted_skills")
+    if not isinstance(resume_skills, list):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Resume skills have not been extracted.",
+        )
+
+    job_description_skills = extract_technical_skills(
+        job_description_request.job_description
+    )
+    if not job_description_skills:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No recognizable technical skills found in job description.",
+        )
+
+    matching = match_skills(resume_skills, job_description_skills)
+    return SkillMatchResponse(
+        status="success",
+        candidate_id=candidate_id,
+        job_description_skills=job_description_skills,
+        resume_skills=matching["resume_skills"],
+        matched_skills=matching["matched_skills"],
+        missing_skills=matching["missing_skills"],
+        additional_skills=matching["additional_skills"],
+        match_percentage=matching["match_percentage"],
+        total_required_skills=matching["total_required_skills"],
+        matched_skills_count=matching["matched_skills_count"],
+        missing_skills_count=matching["missing_skills_count"],
     )
