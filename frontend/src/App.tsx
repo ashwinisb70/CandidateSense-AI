@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { AppLayout } from './components/layout/AppLayout'
 import { DashboardPage } from './pages/DashboardPage'
 import { CandidatesPage } from './pages/CandidatesPage'
+import { ResumeAnalysisPage } from './pages/ResumeAnalysisPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 
 function App() {
@@ -11,17 +12,7 @@ function App() {
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/candidates" element={<CandidatesPage />} />
-        <Route
-          path="/resume-analysis"
-          element={
-            <PlaceholderPage
-              title="Resume Analysis"
-              description="Upload resumes and review extracted skills and candidate evidence."
-              emptyTitle="Resume analysis workspace"
-              emptyDescription="Resume upload and analysis tools are ready for backend integration."
-            />
-          }
-        />
+        <Route path="/resume-analysis" element={<ResumeAnalysisPage />} />
         <Route
           path="/job-matching"
           element={
