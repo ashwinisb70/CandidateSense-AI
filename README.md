@@ -297,3 +297,67 @@ Run all tests from the project root:
 cd "D:\CandidateSense AI"
 python -m pytest -v
 ```
+
+## Job description skill extraction
+
+The job description endpoint extracts catalog-listed technical skills from
+submitted job description text. It reuses the same shared technical skill
+catalog and extraction service used for resume skill extraction. Matching is
+case-insensitive, aliases are normalized to canonical names, duplicate skills
+are returned only once, and results follow deterministic catalog order.
+
+The endpoint does not use MongoDB or persist the submitted job description.
+It does not call an external API or LLM.
+
+### Endpoint
+
+```text
+POST /api/v1/job-descriptions/extract-skills
+```
+
+The request body must contain a `job_description` string:
+
+```json
+{
+  "job_description": "We are looking for a Python developer with experience in FastAPI, MongoDB, SQL, Machine Learning and Docker."
+}
+```
+
+Missing, empty, or whitespace-only `job_description` values receive HTTP 422.
+Text with no catalog matches returns HTTP 200 with an empty skill list and
+count 0.
+
+### Example successful response
+
+The shared catalog returns deterministic catalog order rather than the order
+in which skills appear in the text. For the example request, the current
+response is:
+
+```json
+{
+  "status": "success",
+  "extracted_skills": [
+    "Python",
+    "SQL",
+    "FastAPI",
+    "MongoDB",
+    "Machine Learning",
+    "Docker"
+  ],
+  "skills_count": 6
+}
+```
+
+### Curl example
+
+With the API running at `http://127.0.0.1:8000`, run this command in
+PowerShell:
+
+```powershell
+curl.exe -X POST "http://127.0.0.1:8000/api/v1/job-descriptions/extract-skills" `
+  -H "Content-Type: application/json" `
+  --data-raw '{"job_description":"We are looking for a Python developer with experience in FastAPI, MongoDB, SQL, Machine Learning and Docker."}'
+```
+
+Only skills maintained in the shared catalog can be identified. This feature
+is dictionary/catalog matching, not semantic or AI-based extraction.

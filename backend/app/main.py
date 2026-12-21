@@ -17,6 +17,8 @@ from app.schemas import (
     CandidateProfile,
     CandidateProfileResponse,
     ExtractSkillsResponse,
+    JobDescriptionRequest,
+    JobDescriptionSkillsResponse,
     ResumeUploadResponse,
 )
 from app.skill_extraction import extract_technical_skills
@@ -312,6 +314,23 @@ def extract_candidate_skills(
     return ExtractSkillsResponse(
         status="success",
         candidate_id=candidate_id,
+        extracted_skills=extracted_skills,
+        skills_count=len(extracted_skills),
+    )
+
+
+@app.post(
+    "/api/v1/job-descriptions/extract-skills",
+    response_model=JobDescriptionSkillsResponse,
+)
+def extract_job_description_skills(
+    job_description_request: JobDescriptionRequest,
+) -> JobDescriptionSkillsResponse:
+    extracted_skills = extract_technical_skills(
+        job_description_request.job_description
+    )
+    return JobDescriptionSkillsResponse(
+        status="success",
         extracted_skills=extracted_skills,
         skills_count=len(extracted_skills),
     )

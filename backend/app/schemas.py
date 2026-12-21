@@ -32,3 +32,15 @@ class ExtractSkillsResponse(BaseModel):
     candidate_id: str
     extracted_skills: list[str]
     skills_count: int
+
+
+class JobDescriptionRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    job_description: str = Field(min_length=1)
+
+
+class JobDescriptionSkillsResponse(BaseModel):
+    status: Literal["success"]
+    extracted_skills: list[str]
+    skills_count: int
