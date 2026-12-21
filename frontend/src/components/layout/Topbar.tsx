@@ -1,4 +1,5 @@
 import { Bell, ChevronDown } from 'lucide-react'
+import { BackendStatus } from '../common/BackendStatus'
 
 interface TopbarProps {
   pageTitle: string
@@ -14,6 +15,7 @@ export function Topbar({ pageTitle }: TopbarProps) {
         <h1 className="text-lg font-semibold text-slate-900">{pageTitle}</h1>
       </div>
       <div className="ml-auto flex items-center gap-3">
+        <BackendStatus />
         <button
           type="button"
           aria-label="Notifications"
