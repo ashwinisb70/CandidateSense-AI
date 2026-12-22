@@ -1,5 +1,8 @@
 import { api } from './api'
-import type { ResumeUploadResponse } from '../types/resume'
+import type {
+  ExtractSkillsResponse,
+  ResumeUploadResponse,
+} from '../types/resume'
 
 export async function uploadCandidateResume(
   candidateId: string,
@@ -23,6 +26,16 @@ export async function uploadCandidateResume(
         )
       },
     },
+  )
+
+  return response.data
+}
+
+export async function extractCandidateSkills(
+  candidateId: string,
+): Promise<ExtractSkillsResponse> {
+  const response = await api.post<ExtractSkillsResponse>(
+    `/api/v1/candidates/${encodeURIComponent(candidateId)}/skills/extract`,
   )
 
   return response.data

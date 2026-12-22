@@ -4,5 +4,8 @@ export interface Candidate {
   email?: string
   job_role?: string
   experience?: number
+  resume_filename?: string
+  resume_text?: string
+  resume_uploaded_at?: string
   [key: string]: unknown
 }

@@ -6,3 +6,10 @@ export interface ResumeUploadResponse {
   extracted_text: string
   character_count: number
 }
+
+export interface ExtractSkillsResponse {
+  status: 'success'
+  candidate_id: string
+  extracted_skills: string[]
+  skills_count: number
+}

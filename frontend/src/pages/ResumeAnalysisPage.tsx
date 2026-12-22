@@ -17,16 +17,24 @@ import {
 import axios from 'axios'
 import { PageHeader } from '../components/common/PageHeader'
 import { getCandidates } from '../services/candidateService'
-import { uploadCandidateResume } from '../services/resumeService'
+import {
+  extractCandidateSkills,
+  uploadCandidateResume,
+} from '../services/resumeService'
 import type { Candidate } from '../types/candidate'
-import type { ResumeUploadResponse } from '../types/resume'
+import type {
+  ExtractSkillsResponse,
+  ResumeUploadResponse,
+} from '../types/resume'
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024
 
-function getErrorMessage(error: unknown): string {
+function getErrorMessage(error: unknown, operation = 'resume'): string {
   if (axios.isAxiosError(error)) {
     if (error.code === 'ECONNABORTED') {
-      return 'The resume upload timed out. Please try again.'
+      return operation === 'upload'
+        ? 'The resume upload timed out. Please try again.'
+        : 'The skill extraction request timed out. Please try again.'
     }
     if (!error.response) {
       return 'Unable to reach the backend. Check that it is running.'
@@ -52,6 +60,10 @@ export function ResumeAnalysisPage() {
   const [uploading, setUploading] = useState(false)
   const [progress, setProgress] = useState(0)
   const [result, setResult] = useState<ResumeUploadResponse | null>(null)
+  const [skillResult, setSkillResult] =
+    useState<ExtractSkillsResponse | null>(null)
+  const [extractingSkills, setExtractingSkills] = useState(false)
+  const [skillError, setSkillError] = useState('')
 
   useEffect(() => {
     let active = true
@@ -137,11 +149,47 @@ export function ResumeAnalysisPage() {
         setProgress,
       )
       setResult(uploadResult)
+      setCandidates((currentCandidates) =>
+        currentCandidates.map((candidate) =>
+          candidate._id === selectedCandidateId
+            ? {
+                ...candidate,
+                resume_filename: uploadResult.filename,
+                resume_text: uploadResult.extracted_text,
+              }
+            : candidate,
+        ),
+      )
     } catch (error) {
-      setUploadError(getErrorMessage(error))
+      setUploadError(getErrorMessage(error, 'upload'))
     } finally {
       setUploading(false)
     }
+  }
+
+  async function handleExtractSkills() {
+    if (!selectedCandidateId) {
+      return
+    }
+
+    setSkillError('')
+    setExtractingSkills(true)
+    setSkillResult(null)
+    try {
+      const response = await extractCandidateSkills(selectedCandidateId)
+      setSkillResult(response)
+    } catch (error) {
+      setSkillError(getErrorMessage(error, 'extract'))
+    } finally {
+      setExtractingSkills(false)
+    }
+  }
+
+  function handleCandidateChange(candidateId: string) {
+    setSelectedCandidateId(candidateId)
+    setResult(null)
+    setSkillResult(null)
+    setSkillError('')
   }
 
   function resetUpload() {
@@ -158,6 +206,13 @@ export function ResumeAnalysisPage() {
   const selectedCandidate = candidates.find(
     (candidate) => candidate._id === selectedCandidateId,
   )
+  const hasUploadedResume =
+    (typeof selectedCandidate?.resume_filename === 'string' &&
+      selectedCandidate.resume_filename.trim().length > 0) ||
+    (typeof selectedCandidate?.resume_text === 'string' &&
+      selectedCandidate.resume_text.trim().length > 0) ||
+    (result?.candidate_id === selectedCandidateId &&
+      result.character_count > 0)
 
   return (
     <div className="min-w-0">
@@ -234,7 +289,7 @@ export function ResumeAnalysisPage() {
                   <select
                     id="candidate"
                     value={selectedCandidateId}
-                    onChange={(event) => setSelectedCandidateId(event.target.value)}
+                    onChange={(event) => handleCandidateChange(event.target.value)}
                     className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
                   >
                     <option value="">Select a candidate</option>
@@ -313,6 +368,92 @@ export function ResumeAnalysisPage() {
               </button>
             </>
           )}
+
+          <div className="mt-6 border-t border-slate-200 pt-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-semibold text-slate-800">Skill extraction</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Extract technical skills from the selected candidate&apos;s uploaded resume.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleExtractSkills()}
+                disabled={
+                  extractingSkills ||
+                  !selectedCandidateId ||
+                  !hasUploadedResume
+                }
+                className="inline-flex items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {extractingSkills ? (
+                  <LoaderCircle className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                {extractingSkills
+                  ? 'Extracting...'
+                  : skillError
+                    ? 'Retry extraction'
+                    : 'Extract Skills'}
+              </button>
+            </div>
+
+            {!selectedCandidateId ? (
+              <p className="mt-4 text-sm text-slate-500">
+                Select a candidate to extract skills.
+              </p>
+            ) : !hasUploadedResume ? (
+              <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+                A resume must be uploaded for this candidate before skills can be extracted.
+              </p>
+            ) : null}
+
+            {skillError && (
+              <div className="mt-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                {skillError}
+              </div>
+            )}
+
+            {skillResult && skillResult.candidate_id === selectedCandidateId && (
+              <div className="mt-4">
+                {skillResult.extracted_skills.length === 0 ? (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                    <div className="flex items-center justify-between gap-3">
+                      <span>No technical skills were extracted from this resume.</span>
+                      <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-semibold text-slate-700">
+                        0 skills
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mb-3 flex items-center justify-between">
+                      <h3 className="text-sm font-semibold text-slate-800">
+                        Extracted skills
+                      </h3>
+                      <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
+                        {skillResult.skills_count}{' '}
+                        {skillResult.skills_count === 1 ? 'skill' : 'skills'}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {skillResult.extracted_skills.map((skill) => (
+                        <span
+                          key={skill}
+                          className="rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-sm font-medium text-indigo-700"
+                        >
+                          {skill}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </section>
 
         <aside className="h-fit rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
