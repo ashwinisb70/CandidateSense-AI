@@ -58,3 +58,25 @@ class SkillMatchResponse(BaseModel):
     total_required_skills: int
     matched_skills_count: int
     missing_skills_count: int
+
+
+class InterviewQuestionsRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    job_description: str = Field(min_length=1)
+    number_of_questions: int = Field(default=10, ge=1, le=20)
+
+
+class InterviewQuestion(BaseModel):
+    question_id: str
+    skill: str
+    question: str
+    difficulty: Literal["Beginner", "Intermediate", "Advanced"]
+
+
+class InterviewQuestionsResponse(BaseModel):
+    candidate_id: str
+    candidate_name: str
+    total_questions: int
+    questions: list[InterviewQuestion]
+    skills_covered: list[str]

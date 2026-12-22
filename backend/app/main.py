@@ -18,11 +18,14 @@ from app.schemas import (
     CandidateProfile,
     CandidateProfileResponse,
     ExtractSkillsResponse,
+    InterviewQuestionsRequest,
+    InterviewQuestionsResponse,
     JobDescriptionRequest,
     JobDescriptionSkillsResponse,
     ResumeUploadResponse,
     SkillMatchResponse,
 )
+from app.interview_questions import generate_interview_questions
 from app.skill_extraction import extract_technical_skills
 from app.skill_matching import match_skills
 
@@ -422,4 +425,75 @@ def match_candidate_job_description(
         total_required_skills=matching["total_required_skills"],
         matched_skills_count=matching["matched_skills_count"],
         missing_skills_count=matching["missing_skills_count"],
+    )
+
+
+@app.post(
+    "/api/v1/candidates/{candidate_id}/interview-questions",
+    response_model=InterviewQuestionsResponse,
+)
+def generate_candidate_interview_questions(
+    candidate_id: str,
+    interview_request: InterviewQuestionsRequest,
+) -> InterviewQuestionsResponse:
+    try:
+        object_id = ObjectId(candidate_id)
+    except (InvalidId, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid candidate ID.",
+        )
+
+    candidates = get_candidates_collection()
+    if candidates is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is unavailable.",
+        )
+
+    try:
+        candidate = candidates.find_one({"_id": object_id})
+    except PyMongoError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Could not retrieve candidate information.",
+        ) from exc
+
+    if candidate is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Candidate not found.",
+        )
+
+    resume_skills = candidate.get("extracted_skills")
+    if not isinstance(resume_skills, list) or not resume_skills:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Resume skills have not been extracted.",
+        )
+
+    job_description_skills = extract_technical_skills(
+        interview_request.job_description
+    )
+    if not job_description_skills:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="No recognizable technical skills found in job description.",
+        )
+
+    questions, skills_covered = generate_interview_questions(
+        resume_skills,
+        job_description_skills,
+        interview_request.number_of_questions,
+    )
+    candidate_name = candidate.get("candidate_name")
+    if not isinstance(candidate_name, str):
+        candidate_name = ""
+
+    return InterviewQuestionsResponse(
+        candidate_id=candidate_id,
+        candidate_name=candidate_name,
+        total_questions=len(questions),
+        questions=questions,
+        skills_covered=skills_covered,
     )
