@@ -3,6 +3,7 @@ import { AppLayout } from './components/layout/AppLayout'
 import { DashboardPage } from './pages/DashboardPage'
 import { CandidatesPage } from './pages/CandidatesPage'
 import { ResumeAnalysisPage } from './pages/ResumeAnalysisPage'
+import { JobMatchingPage } from './pages/JobMatchingPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 
 function App() {
@@ -15,14 +16,7 @@ function App() {
         <Route path="/resume-analysis" element={<ResumeAnalysisPage />} />
         <Route
           path="/job-matching"
-          element={
-            <PlaceholderPage
-              title="Job Matching"
-              description="Compare candidate skills against job description requirements."
-              emptyTitle="Create a job match"
-              emptyDescription="Select a candidate and job description to begin when API integration is available."
-            />
-          }
+          element={<JobMatchingPage />}
         />
         <Route
           path="/interview-questions"
