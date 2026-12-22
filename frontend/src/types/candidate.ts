@@ -7,5 +7,7 @@ export interface Candidate {
   resume_filename?: string
   resume_text?: string
   resume_uploaded_at?: string
+  extracted_skills?: string[]
+  skills_extracted_at?: string
   [key: string]: unknown
 }
