@@ -4,6 +4,7 @@ import { DashboardPage } from './pages/DashboardPage'
 import { CandidatesPage } from './pages/CandidatesPage'
 import { ResumeAnalysisPage } from './pages/ResumeAnalysisPage'
 import { JobMatchingPage } from './pages/JobMatchingPage'
+import { InterviewQuestionsPage } from './pages/InterviewQuestionsPage'
 import { PlaceholderPage } from './pages/PlaceholderPage'
 
 function App() {
@@ -20,14 +21,7 @@ function App() {
         />
         <Route
           path="/interview-questions"
-          element={
-            <PlaceholderPage
-              title="Interview Questions"
-              description="Prepare role-specific questions from candidate and job evidence."
-              emptyTitle="No interview questions generated"
-              emptyDescription="Question generation will be available in a later integration stage."
-            />
-          }
+          element={<InterviewQuestionsPage />}
         />
         <Route
           path="/interview-evaluation"
